@@ -1,0 +1,157 @@
+// Valet SMS - Prisma schema
+// PostgreSQL via Supabase. DATABASE_URL usa o pooler (porta 6543, pgbouncer)
+// e DIRECT_URL usa a conexão direta (porta 5432) para migrações. Veja README.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// Usamos String + constantes em src/lib/constants.ts para status/roles
+// (Role, RequestStatus, PaymentStatus, PaymentMethod) para manter portabilidade.
+
+model Establishment {
+  id             String   @id @default(cuid())
+  name           String
+  cnpj           String?
+  address        String?
+  phone          String?
+  basePrice      Float    @default(30) // preço base do valet (R$)
+  platformFeePct Float    @default(10) // taxa da plataforma (%)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users        User[]
+  requests     ServiceRequest[]
+  priceRules   PriceRule[]
+  specialDates SpecialDate[]
+}
+
+model PriceRule {
+  id              String   @id @default(cuid())
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  name            String
+  basePrice       Float    @default(15)
+  multiplier      Float    @default(1)
+  weekdays        String   @default("0,1,2,3,4,5,6") // dias da semana ativos (0=Dom)
+  startTime       String   @default("00:00")
+  endTime         String   @default("23:59")
+  active          Boolean  @default(true)
+  validFrom       DateTime?
+  validUntil      DateTime?
+  createdAt       DateTime @default(now())
+}
+
+model SpecialDate {
+  id              String   @id @default(cuid())
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  name            String
+  date            DateTime
+  multiplier      Float    @default(1.5)
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+}
+
+model User {
+  id              String   @id @default(cuid())
+  name            String
+  email           String   @unique
+  passwordHash    String
+  role            String // ADMIN_MASTER | ADMIN_ESTABELECIMENTO | FINANCEIRO | SUPERVISOR | MANOBRISTA
+  phone           String?
+  active          Boolean  @default(true)
+  status          String   @default("ACTIVE") // ACTIVE | PENDING | INACTIVE
+  sector          String?
+  rating          Float    @default(0)
+  lastActivityAt  DateTime?
+  establishmentId String?
+  establishment   Establishment? @relation(fields: [establishmentId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  checkedInRequests ServiceRequest[] @relation("CheckedInBy")
+  retrievedRequests ServiceRequest[] @relation("RetrievedBy")
+}
+
+model ServiceRequest {
+  id              String   @id @default(cuid())
+  ticketCode      String   @unique // código curto do ticket (ex: VLT-7Q2K)
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id])
+
+  // Cliente (sem cadastro)
+  customerName  String?
+  customerPhone String
+
+  // Veículo
+  vehiclePlate String
+  vehicleModel String?
+  vehicleColor String?
+  spot         String? // vaga / localização
+  channel      String   @default("LINK") // LINK (SMS) | BALCAO (presencial)
+  rating       Int? // avaliação do cliente (1-5)
+
+  // Manobristas
+  checkedInById String?
+  checkedInBy   User?   @relation("CheckedInBy", fields: [checkedInById], references: [id])
+  retrievedById String?
+  retrievedBy   User?   @relation("RetrievedBy", fields: [retrievedById], references: [id])
+
+  // Status e acesso do cliente
+  status        String   @default("PARKED") // ver RequestStatus
+  accessToken   String   @unique // token do link SMS do cliente
+  tokenExpires  DateTime
+
+  // Financeiro
+  basePrice     Float    @default(30)
+  tipAmount     Float    @default(0)
+  paymentStatus  String  @default("PENDING") // PENDING | PAID
+  paymentMethod  String? // PIX | CREDIT | DEBIT | CASH
+  offlinePayment Boolean @default(false) // pago no balcão / manualmente
+
+  notes         String?
+
+  // Linha do tempo
+  checkedInAt  DateTime  @default(now())
+  requestedAt  DateTime?
+  retrievingAt DateTime?
+  readyAt      DateTime?
+  deliveredAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  smsLogs SmsLog[]
+  photos  RequestPhoto[]
+
+  @@index([establishmentId, status])
+  @@index([customerPhone])
+}
+
+model RequestPhoto {
+  id        String   @id @default(cuid())
+  requestId String
+  request   ServiceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  data      String // imagem em data URL (base64), compactada no cliente
+  createdAt DateTime @default(now())
+
+  @@index([requestId])
+}
+
+model SmsLog {
+  id        String   @id @default(cuid())
+  requestId String?
+  request   ServiceRequest? @relation(fields: [requestId], references: [id])
+  to        String
+  body      String
+  link      String?
+  status    String   @default("SENT") // SENT | FAILED (simulado)
+  createdAt DateTime @default(now())
+}

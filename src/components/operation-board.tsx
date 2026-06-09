@@ -1,0 +1,178 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { StatusBadge } from "@/components/status-badge";
+import {
+  advanceStatus,
+  cancelRequest,
+  resendLink,
+} from "@/app/actions/requests";
+import { STATUS_LABELS } from "@/lib/constants";
+import { formatBRL, maskPhone, timeAgo } from "@/lib/format";
+import { Car, Clock, MapPin, MessageSquare, Phone, X } from "lucide-react";
+
+export type BoardRequest = {
+  id: string;
+  ticketCode: string;
+  status: string;
+  customerName: string | null;
+  customerPhone: string;
+  vehiclePlate: string;
+  vehicleModel: string | null;
+  vehicleColor: string | null;
+  spot: string | null;
+  basePrice: number;
+  tipAmount: number;
+  paymentStatus: string;
+  checkedInAt: string;
+  valetName?: string | null;
+  establishmentName?: string | null;
+};
+
+const NEXT_LABEL: Record<string, string> = {
+  PARKED: "Iniciar busca",
+  REQUESTED: "Iniciar busca",
+  RETRIEVING: "Marcar pronto",
+  READY: "Entregar",
+};
+
+export function OperationBoard({
+  requests,
+  showEstablishment = false,
+}: {
+  requests: BoardRequest[];
+  showEstablishment?: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  function run(
+    id: string,
+    fn: () => Promise<{ ok: boolean; message?: string }>
+  ) {
+    setBusyId(id);
+    startTransition(async () => {
+      const res = await fn();
+      if (res.ok) toast.success(res.message ?? "Pronto!");
+      else toast.error(res.message ?? "Erro");
+      router.refresh();
+      setBusyId(null);
+    });
+  }
+
+  if (requests.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+          <Car className="mb-3 h-10 w-10 text-muted-foreground/40" />
+          <p className="font-medium">Nenhuma solicitação ativa</p>
+          <p className="text-sm text-muted-foreground">
+            Os veículos em operação aparecerão aqui.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {requests.map((r) => {
+        const isBusy = pending && busyId === r.id;
+        return (
+          <Card key={r.id} className="overflow-hidden">
+            <CardContent className="space-y-3 p-4">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {r.ticketCode}
+                  </p>
+                  <p className="text-lg font-bold tracking-tight">
+                    {r.vehiclePlate}
+                  </p>
+                </div>
+                <StatusBadge status={r.status} />
+              </div>
+
+              <div className="space-y-1.5 text-sm">
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Car className="h-3.5 w-3.5" />
+                  {[r.vehicleModel, r.vehicleColor].filter(Boolean).join(" · ") ||
+                    "Veículo"}
+                </p>
+                {r.spot && (
+                  <p className="flex items-center gap-2 text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5" /> Vaga {r.spot}
+                  </p>
+                )}
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Phone className="h-3.5 w-3.5" /> {maskPhone(r.customerPhone)}
+                </p>
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" /> Check-in {timeAgo(r.checkedInAt)}
+                </p>
+                {showEstablishment && r.establishmentName && (
+                  <p className="text-xs text-muted-foreground">
+                    {r.establishmentName}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t pt-3 text-sm">
+                <span className="text-muted-foreground">
+                  {formatBRL(r.basePrice + r.tipAmount)}
+                </span>
+                <span
+                  className={
+                    r.paymentStatus === "PAID"
+                      ? "text-xs font-medium text-emerald-600"
+                      : "text-xs font-medium text-amber-600"
+                  }
+                >
+                  {r.paymentStatus === "PAID" ? "Pago" : "A pagar"}
+                </span>
+              </div>
+
+              <div className="flex gap-2">
+                {NEXT_LABEL[r.status] && (
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    disabled={isBusy}
+                    onClick={() => run(r.id, () => advanceStatus(r.id))}
+                  >
+                    {NEXT_LABEL[r.status]}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isBusy}
+                  title="Reenviar link por SMS"
+                  onClick={() => run(r.id, () => resendLink(r.id))}
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={isBusy}
+                  title="Cancelar"
+                  onClick={() => run(r.id, () => cancelRequest(r.id))}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+export { STATUS_LABELS };
