@@ -368,7 +368,7 @@ export async function getKanban(scope: Scope) {
 export async function getOfflinePayments(scope: Scope, take = 50) {
   const base = where(scope);
   const { start, end } = dayRange(0);
-  const [todayAgg, rows] = await Promise.all([
+  const [todayAgg, rows, pendingRows] = await Promise.all([
     prisma.serviceRequest.aggregate({
       where: {
         ...base,
@@ -385,11 +385,21 @@ export async function getOfflinePayments(scope: Scope, take = 50) {
       take,
       include: { retrievedBy: { select: { name: true } } },
     }),
+    prisma.serviceRequest.findMany({
+      where: {
+        ...base,
+        paymentStatus: "PENDING",
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { checkedInAt: "desc" },
+      take,
+    }),
   ]);
   return {
     todayTotal: (todayAgg._sum.basePrice ?? 0) + (todayAgg._sum.tipAmount ?? 0),
     todayCount: todayAgg._count,
     rows,
+    pendingRows,
   };
 }
 

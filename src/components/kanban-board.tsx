@@ -11,6 +11,14 @@ import {
   resendLink,
 } from "@/app/actions/requests";
 import { markOfflinePayment } from "@/app/actions/dashboard";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { PAYMENT_METHOD_LABELS, PaymentMethod } from "@/lib/constants";
 import { formatBRL, formatTime, maskPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -178,18 +186,36 @@ export function KanbanBoard({ requests }: { requests: KanbanRequest[] }) {
                           )}
                           {ACTION_LABEL[r.status]}
                         </Button>
-                        {r.status === "READY" && r.paymentStatus !== "PAID" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            disabled={isBusy}
-                            onClick={() =>
-                              run(r.id, () => markOfflinePayment(r.id))
-                            }
-                          >
-                            Pagar no balcão
-                          </Button>
+                        {r.paymentStatus !== "PAID" && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  disabled={isBusy}
+                                >
+                                  Pagar
+                                </Button>
+                              }
+                            />
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>
+                                Pagamento no balcão
+                              </DropdownMenuLabel>
+                              {Object.values(PaymentMethod).map((m) => (
+                                <DropdownMenuItem
+                                  key={m}
+                                  onClick={() =>
+                                    run(r.id, () => markOfflinePayment(r.id, m))
+                                  }
+                                >
+                                  {PAYMENT_METHOD_LABELS[m]}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                         <Button
                           size="icon-sm"

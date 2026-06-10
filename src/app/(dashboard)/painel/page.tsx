@@ -24,6 +24,7 @@ import { KanbanBoard } from "@/components/kanban-board";
 import { TeamList } from "@/components/team-list";
 import { PricingConfig } from "@/components/pricing-config";
 import { RequestsTable } from "@/components/requests-table";
+import { OfflinePending } from "@/components/offline-pending";
 import { CheckinDialog } from "@/components/checkin-dialog";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { TransfersPanel } from "@/components/transfers-panel";
@@ -34,6 +35,7 @@ import {
 } from "@/components/establishment-config";
 import { Progress } from "@/components/ui/progress";
 import { formatBRL, formatDateTime, maskPhone } from "@/lib/format";
+import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import {
   Activity,
   BarChart3,
@@ -324,12 +326,19 @@ export default async function PainelPage() {
 
         {/* PAGAMENTOS OFFLINE */}
         <TabsContent value="offline" className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <AutoRefresh seconds={15} />
+          <div className="grid gap-4 sm:grid-cols-3">
             <TrendStatCard
               title="Recebido no balcão (hoje)"
               value={formatBRL(offline.todayTotal)}
               icon={Wallet}
               hint={`${offline.todayCount} pagamentos manuais`}
+            />
+            <TrendStatCard
+              title="Pagamentos pendentes"
+              value={String(offline.pendingRows.length)}
+              icon={Clock}
+              hint="aguardando pagamento"
             />
             <TrendStatCard
               title="Total de transações offline"
@@ -338,6 +347,20 @@ export default async function PainelPage() {
               hint="histórico recente"
             />
           </div>
+
+          <OfflinePending
+            rows={offline.pendingRows.map((r) => ({
+              id: r.id,
+              ticketCode: r.ticketCode,
+              vehiclePlate: r.vehiclePlate,
+              customerName: r.customerName,
+              customerPhone: r.customerPhone,
+              status: r.status,
+              basePrice: r.basePrice,
+              tipAmount: r.tipAmount,
+              checkedInAt: r.checkedInAt.toISOString(),
+            }))}
+          />
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -353,6 +376,7 @@ export default async function PainelPage() {
                       <th className="py-2 font-medium">Veículo</th>
                       <th className="py-2 font-medium">Cliente</th>
                       <th className="py-2 font-medium">Manobrista</th>
+                      <th className="py-2 font-medium">Método</th>
                       <th className="py-2 font-medium">Quando</th>
                       <th className="py-2 text-right font-medium">Valor</th>
                     </tr>
@@ -360,7 +384,7 @@ export default async function PainelPage() {
                   <tbody>
                     {offline.rows.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                        <td colSpan={7} className="py-8 text-center text-muted-foreground">
                           Nenhum pagamento offline registrado.
                         </td>
                       </tr>
@@ -371,6 +395,9 @@ export default async function PainelPage() {
                         <td className="py-2">{r.vehiclePlate}</td>
                         <td className="py-2">{maskPhone(r.customerPhone)}</td>
                         <td className="py-2">{r.retrievedBy?.name ?? "—"}</td>
+                        <td className="py-2">
+                          {PAYMENT_METHOD_LABELS[r.paymentMethod ?? ""] ?? "—"}
+                        </td>
                         <td className="py-2">{formatDateTime(r.deliveredAt)}</td>
                         <td className="py-2 text-right font-medium">
                           {formatBRL(r.basePrice + r.tipAmount)}

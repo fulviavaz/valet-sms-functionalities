@@ -9,9 +9,13 @@ const ADMINS = ["ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"];
 const OPERATORS = [
   "MANOBRISTA",
   "SUPERVISOR",
+  "GERENTE",
+  "ATENDENTE",
   "ADMIN_ESTABELECIMENTO",
   "ADMIN_MASTER",
 ];
+
+const PAYMENT_METHODS = ["CASH", "PIX", "CREDIT", "DEBIT"];
 
 async function resolveEstablishmentId(
   sessionEstId: string | null
@@ -30,17 +34,25 @@ export async function markOfflinePayment(
   if (!session || !OPERATORS.includes(session.role)) {
     return { ok: false, message: "Sem permissão." };
   }
+  if (!PAYMENT_METHODS.includes(method)) {
+    return { ok: false, message: "Método de pagamento inválido." };
+  }
   const req = await prisma.serviceRequest.findUnique({ where: { id: requestId } });
   if (!req) return { ok: false, message: "Solicitação não encontrada." };
   if (req.paymentStatus === "PAID") {
     return { ok: false, message: "Já está pago." };
+  }
+  if (req.status === "CANCELLED") {
+    return { ok: false, message: "Solicitação cancelada." };
   }
   await prisma.serviceRequest.update({
     where: { id: requestId },
     data: { paymentStatus: "PAID", paymentMethod: method, offlinePayment: true },
   });
   revalidatePath("/painel");
-  return { ok: true, message: "Pagamento registrado no balcão." };
+  revalidatePath("/supervisor");
+  revalidatePath("/financeiro");
+  return { ok: true, message: "Pagamento offline registrado." };
 }
 
 /* ---------- Preços ---------- */
