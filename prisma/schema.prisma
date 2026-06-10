@@ -27,10 +27,112 @@ model Establishment {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  users        User[]
-  requests     ServiceRequest[]
-  priceRules   PriceRule[]
-  specialDates SpecialDate[]
+  // Operação
+  openingHours      Json? // { "0".."6": { open: "08:00", close: "22:00", closed: false } }
+  maxActiveRequests Int     @default(20)
+  autoAccept        Boolean @default(false)
+
+  // Dados de recebimento (repasses/liquidações)
+  pixKeyType      String? // CPF | CNPJ | EMAIL | PHONE | RANDOM
+  pixKey          String?
+  bankName        String?
+  bankAgency      String?
+  bankAccount     String?
+  bankAccountType String? // CORRENTE | POUPANCA
+
+  users            User[]
+  requests         ServiceRequest[]
+  priceRules       PriceRule[]
+  specialDates     SpecialDate[]
+  transferRequests TransferRequest[]
+  settlements      Settlement[]
+  smsTemplates     SmsTemplate[]
+  smsCampaigns     SmsCampaign[]
+}
+
+// Solicitação de repasse feita pelo estabelecimento e processada pelo Master
+model TransferRequest {
+  id              String   @id @default(cuid())
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+
+  beneficiary String
+  bankName    String?
+  bankAgency  String?
+  bankAccount String?
+  accountType String? // CORRENTE | POUPANCA
+  pixKey      String?
+  amount      Float
+  notes       String?
+
+  status          String    @default("PENDING") // PENDING | APPROVED | REJECTED | PAID
+  rejectionReason String?
+  requestedById   String?
+  requestedBy     User?     @relation("TransferRequestedBy", fields: [requestedById], references: [id])
+  processedById   String?
+  processedBy     User?     @relation("TransferProcessedBy", fields: [processedById], references: [id])
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([establishmentId, status])
+}
+
+// Liquidação periódica da receita do estabelecimento (bruto - taxa = líquido)
+model Settlement {
+  id              String   @id @default(cuid())
+  establishmentId String
+  establishment   Establishment @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+
+  periodStart  DateTime
+  periodEnd    DateTime
+  grossAmount  Float
+  feeAmount    Float
+  netAmount    Float
+  requestCount Int      @default(0)
+  description  String?
+
+  status         String    @default("PENDING") // PENDING | PROCESSING | PAID | FAILED
+  method         String? // PIX | TED
+  transactionId  String?
+  requestedEarly Boolean   @default(false)
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([establishmentId, status])
+}
+
+// Template de SMS editável (boas-vindas, a caminho, pronto, etc.)
+model SmsTemplate {
+  id              String   @id @default(cuid())
+  establishmentId String?
+  establishment   Establishment? @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  type            String // WELCOME | ON_WAY | READY | CANCELLED | PROMO
+  name            String
+  message         String // suporta {nome}, {placa}, {link}, {modelo}, {ticket}
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([establishmentId, type])
+}
+
+// Campanha de SMS marketing
+model SmsCampaign {
+  id              String   @id @default(cuid())
+  establishmentId String?
+  establishment   Establishment? @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  name            String
+  type            String   @default("PROMOTION") // PROMOTION | ANNOUNCEMENT | SURVEY
+  audience        String   @default("ALL") // ALL | FREQUENT | INACTIVE
+  message         String
+  status          String   @default("DRAFT") // DRAFT | SCHEDULED | SENT | CANCELLED
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  sentCount       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([establishmentId, status])
 }
 
 model PriceRule {
@@ -77,8 +179,11 @@ model User {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  checkedInRequests ServiceRequest[] @relation("CheckedInBy")
-  retrievedRequests ServiceRequest[] @relation("RetrievedBy")
+  checkedInRequests  ServiceRequest[]  @relation("CheckedInBy")
+  retrievedRequests  ServiceRequest[]  @relation("RetrievedBy")
+  assignedRequests   ServiceRequest[]  @relation("AssignedTo")
+  requestedTransfers TransferRequest[] @relation("TransferRequestedBy")
+  processedTransfers TransferRequest[] @relation("TransferProcessedBy")
 }
 
 model ServiceRequest {
@@ -104,11 +209,14 @@ model ServiceRequest {
   checkedInBy   User?   @relation("CheckedInBy", fields: [checkedInById], references: [id])
   retrievedById String?
   retrievedBy   User?   @relation("RetrievedBy", fields: [retrievedById], references: [id])
+  assignedToId  String? // manobrista designado para a retirada
+  assignedTo    User?   @relation("AssignedTo", fields: [assignedToId], references: [id])
 
   // Status e acesso do cliente
   status        String   @default("PARKED") // ver RequestStatus
   accessToken   String   @unique // token do link SMS do cliente
   tokenExpires  DateTime
+  pinCode       String? // PIN do ticket impresso (fallback sem celular)
 
   // Financeiro
   basePrice     Float    @default(30)

@@ -5,8 +5,10 @@ const ROLE_HOME: Record<string, string> = {
   ADMIN_MASTER: "/master",
   ADMIN_ESTABELECIMENTO: "/painel",
   FINANCEIRO: "/financeiro",
+  GERENTE: "/painel",
   SUPERVISOR: "/supervisor",
   MANOBRISTA: "/manobrista",
+  ATENDENTE: "/painel",
 };
 
 // Prefixos de rota e quais papéis podem acessá-los
@@ -14,7 +16,7 @@ const ROUTE_ROLES: { prefix: string; roles: string[] }[] = [
   { prefix: "/master", roles: ["ADMIN_MASTER"] },
   {
     prefix: "/painel",
-    roles: ["ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"],
+    roles: ["ADMIN_ESTABELECIMENTO", "GERENTE", "ATENDENTE", "ADMIN_MASTER"],
   },
   {
     prefix: "/financeiro",
@@ -22,11 +24,17 @@ const ROUTE_ROLES: { prefix: string; roles: string[] }[] = [
   },
   {
     prefix: "/supervisor",
-    roles: ["SUPERVISOR", "ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"],
+    roles: ["SUPERVISOR", "GERENTE", "ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"],
   },
   {
     prefix: "/manobrista",
-    roles: ["MANOBRISTA", "SUPERVISOR", "ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"],
+    roles: [
+      "MANOBRISTA",
+      "SUPERVISOR",
+      "GERENTE",
+      "ADMIN_ESTABELECIMENTO",
+      "ADMIN_MASTER",
+    ],
   },
 ];
 

@@ -1,9 +1,16 @@
 import { requireRole } from "@/lib/session";
 import { getFinancials, getRevenueByDay, getRecentRequests } from "@/lib/data";
+import {
+  getPendingBalance,
+  getTransfers,
+  getSettlements,
+} from "@/lib/finance";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/stat-card";
 import { RevenueChart } from "@/components/revenue-chart";
 import { RequestsTable } from "@/components/requests-table";
+import { TransfersPanel } from "@/components/transfers-panel";
+import { SettlementsPanel } from "@/components/settlements-panel";
 import { formatBRL } from "@/lib/format";
 import { PAYMENT_METHOD_LABELS } from "@/lib/constants";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,11 +32,17 @@ export default async function FinanceiroPage() {
   ]);
   const scope = { establishmentId: session.establishmentId };
 
-  const [fin, revenue, recent] = await Promise.all([
-    getFinancials(scope),
-    getRevenueByDay(scope, 14),
-    getRecentRequests(scope, 60),
-  ]);
+  const [fin, revenue, recent, transfers, settlements, balance] =
+    await Promise.all([
+      getFinancials(scope),
+      getRevenueByDay(scope, 14),
+      getRecentRequests(scope, 60),
+      getTransfers(session.establishmentId),
+      getSettlements(session.establishmentId),
+      session.establishmentId
+        ? getPendingBalance(session.establishmentId)
+        : null,
+    ]);
 
   const todayTotal =
     (fin.todayAgg._sum.basePrice ?? 0) + (fin.todayAgg._sum.tipAmount ?? 0);
@@ -79,6 +92,8 @@ export default async function FinanceiroPage() {
         <TabsList>
           <TabsTrigger value="resumo">Resumo</TabsTrigger>
           <TabsTrigger value="transacoes">Transações</TabsTrigger>
+          <TabsTrigger value="repasses">Repasses</TabsTrigger>
+          <TabsTrigger value="liquidacoes">Liquidações</TabsTrigger>
         </TabsList>
 
         <TabsContent value="resumo" className="space-y-4">
@@ -143,6 +158,53 @@ export default async function FinanceiroPage() {
               />
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="repasses">
+          <TransfersPanel
+            available={balance?.available ?? 0}
+            pendingTotal={transfers.pendingTotal}
+            paidThisMonth={transfers.paidThisMonth}
+            canRequest={!!session.establishmentId}
+            rows={transfers.rows.map((r) => ({
+              id: r.id,
+              beneficiary: r.beneficiary,
+              amount: r.amount,
+              status: r.status,
+              pixKey: r.pixKey,
+              bankName: r.bankName,
+              rejectionReason: r.rejectionReason,
+              createdAt: r.createdAt.toISOString(),
+              processedAt: r.processedAt ? r.processedAt.toISOString() : null,
+              requestedByName: r.requestedBy?.name ?? null,
+            }))}
+          />
+        </TabsContent>
+
+        <TabsContent value="liquidacoes">
+          <SettlementsPanel
+            pendingTotal={settlements.pendingTotal}
+            paidThisMonth={settlements.paidThisMonth}
+            pendingBalanceNet={balance?.net ?? 0}
+            feePct={balance?.feePct ?? 10}
+            isMaster={false}
+            rows={settlements.rows.map((s) => ({
+              id: s.id,
+              establishmentName: s.establishment.name,
+              periodStart: s.periodStart.toISOString(),
+              periodEnd: s.periodEnd.toISOString(),
+              grossAmount: s.grossAmount,
+              feeAmount: s.feeAmount,
+              netAmount: s.netAmount,
+              requestCount: s.requestCount,
+              description: s.description,
+              status: s.status,
+              method: s.method,
+              transactionId: s.transactionId,
+              requestedEarly: s.requestedEarly,
+              paidAt: s.paidAt ? s.paidAt.toISOString() : null,
+            }))}
+          />
         </TabsContent>
       </Tabs>
     </div>

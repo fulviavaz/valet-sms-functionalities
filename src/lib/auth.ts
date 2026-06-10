@@ -14,6 +14,9 @@ export type SessionPayload = {
   role: string;
   name: string;
   establishmentId: string | null;
+  // Quando o Admin Master "entra como" um estabelecimento, guarda o id
+  // do usuário master original para permitir voltar.
+  impersonatorId?: string | null;
 };
 
 export async function hashPassword(password: string): Promise<string> {

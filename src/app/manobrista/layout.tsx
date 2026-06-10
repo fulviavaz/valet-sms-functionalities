@@ -13,6 +13,7 @@ export default async function ManobristaLayout({
   const session = await requireRole([
     "MANOBRISTA",
     "SUPERVISOR",
+    "GERENTE",
     "ADMIN_ESTABELECIMENTO",
     "ADMIN_MASTER",
   ]);

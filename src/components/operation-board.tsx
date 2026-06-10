@@ -4,16 +4,28 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
 import {
   advanceStatus,
+  assignRequest,
   cancelRequest,
   resendLink,
 } from "@/app/actions/requests";
 import { STATUS_LABELS } from "@/lib/constants";
 import { formatBRL, maskPhone, timeAgo } from "@/lib/format";
-import { Car, Clock, MapPin, MessageSquare, Phone, X } from "lucide-react";
+import {
+  Car,
+  Clock,
+  Hand,
+  KeyRound,
+  MapPin,
+  MessageSquare,
+  Phone,
+  UserCheck,
+  X,
+} from "lucide-react";
 
 export type BoardRequest = {
   id: string;
@@ -29,9 +41,21 @@ export type BoardRequest = {
   tipAmount: number;
   paymentStatus: string;
   checkedInAt: string;
+  requestedAt?: string | null;
+  pinCode?: string | null;
+  assignedToId?: string | null;
+  assignedToName?: string | null;
   valetName?: string | null;
   establishmentName?: string | null;
 };
+
+// Solicitação urgente: cliente pediu o carro há mais de 10 minutos
+const URGENT_AFTER_MS = 10 * 60000;
+
+export function isUrgent(r: BoardRequest): boolean {
+  if (r.status !== "REQUESTED" || !r.requestedAt) return false;
+  return Date.now() - new Date(r.requestedAt).getTime() > URGENT_AFTER_MS;
+}
 
 const NEXT_LABEL: Record<string, string> = {
   PARKED: "Iniciar busca",
@@ -43,9 +67,13 @@ const NEXT_LABEL: Record<string, string> = {
 export function OperationBoard({
   requests,
   showEstablishment = false,
+  currentUserId,
+  allowAssign = false,
 }: {
   requests: BoardRequest[];
   showEstablishment?: boolean;
+  currentUserId?: string;
+  allowAssign?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -83,19 +111,34 @@ export function OperationBoard({
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {requests.map((r) => {
         const isBusy = pending && busyId === r.id;
+        const urgent = isUrgent(r);
+        const mine = !!currentUserId && r.assignedToId === currentUserId;
         return (
-          <Card key={r.id} className="overflow-hidden">
+          <Card
+            key={r.id}
+            className={
+              urgent ? "overflow-hidden border-red-300" : "overflow-hidden"
+            }
+          >
             <CardContent className="space-y-3 p-4">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="font-mono text-xs text-muted-foreground">
                     {r.ticketCode}
+                    {r.pinCode ? ` · PIN ${r.pinCode}` : ""}
                   </p>
                   <p className="text-lg font-bold tracking-tight">
                     {r.vehiclePlate}
                   </p>
                 </div>
-                <StatusBadge status={r.status} />
+                <div className="flex flex-col items-end gap-1">
+                  <StatusBadge status={r.status} />
+                  {urgent && (
+                    <Badge className="bg-red-600 text-white hover:bg-red-600">
+                      URGENTE
+                    </Badge>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-1.5 text-sm">
@@ -109,12 +152,25 @@ export function OperationBoard({
                     <MapPin className="h-3.5 w-3.5" /> Vaga {r.spot}
                   </p>
                 )}
-                <p className="flex items-center gap-2 text-muted-foreground">
-                  <Phone className="h-3.5 w-3.5" /> {maskPhone(r.customerPhone)}
-                </p>
+                {r.customerPhone ? (
+                  <p className="flex items-center gap-2 text-muted-foreground">
+                    <Phone className="h-3.5 w-3.5" /> {maskPhone(r.customerPhone)}
+                  </p>
+                ) : (
+                  <p className="flex items-center gap-2 text-amber-700">
+                    <KeyRound className="h-3.5 w-3.5" /> Sem celular — retirada
+                    com PIN
+                  </p>
+                )}
                 <p className="flex items-center gap-2 text-muted-foreground">
                   <Clock className="h-3.5 w-3.5" /> Check-in {timeAgo(r.checkedInAt)}
                 </p>
+                {r.assignedToName && (
+                  <p className="flex items-center gap-2 text-muted-foreground">
+                    <UserCheck className="h-3.5 w-3.5" />
+                    {mine ? "Designado a você" : `Designado: ${r.assignedToName}`}
+                  </p>
+                )}
                 {showEstablishment && r.establishmentName && (
                   <p className="text-xs text-muted-foreground">
                     {r.establishmentName}
@@ -146,6 +202,17 @@ export function OperationBoard({
                     onClick={() => run(r.id, () => advanceStatus(r.id))}
                   >
                     {NEXT_LABEL[r.status]}
+                  </Button>
+                )}
+                {allowAssign && !mine && !["READY"].includes(r.status) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isBusy}
+                    title="Designar este carro para mim"
+                    onClick={() => run(r.id, () => assignRequest(r.id))}
+                  >
+                    <Hand className="h-4 w-4" />
                   </Button>
                 )}
                 <Button

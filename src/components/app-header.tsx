@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { ROLE_LABELS } from "@/lib/constants";
 import { logoutAction } from "@/app/login/actions";
+import { stopImpersonation } from "@/app/actions/config";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LogOut } from "lucide-react";
+import { LogOut, Undo2 } from "lucide-react";
 
 type NavItem = { href: string; label: string };
 
@@ -13,11 +14,13 @@ export function AppHeader({
   name,
   establishmentName,
   nav = [],
+  impersonating = false,
 }: {
   role: string;
   name: string;
   establishmentName?: string | null;
   nav?: NavItem[];
+  impersonating?: boolean;
 }) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
@@ -40,6 +43,19 @@ export function AppHeader({
         </div>
 
         <div className="flex items-center gap-3">
+          {impersonating && (
+            <form action={stopImpersonation}>
+              <Button
+                variant="outline"
+                size="sm"
+                type="submit"
+                className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                title="Você está acessando como este estabelecimento"
+              >
+                <Undo2 className="mr-1 h-4 w-4" /> Voltar ao Master
+              </Button>
+            </form>
+          )}
           <div className="hidden text-right sm:block">
             <p className="text-sm font-medium leading-tight">{name}</p>
             <p className="text-xs text-muted-foreground leading-tight">

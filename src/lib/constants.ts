@@ -2,8 +2,10 @@ export const Role = {
   ADMIN_MASTER: "ADMIN_MASTER",
   ADMIN_ESTABELECIMENTO: "ADMIN_ESTABELECIMENTO",
   FINANCEIRO: "FINANCEIRO",
+  GERENTE: "GERENTE",
   SUPERVISOR: "SUPERVISOR",
   MANOBRISTA: "MANOBRISTA",
+  ATENDENTE: "ATENDENTE",
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];
 
@@ -11,8 +13,10 @@ export const ROLE_LABELS: Record<string, string> = {
   ADMIN_MASTER: "Admin Master",
   ADMIN_ESTABELECIMENTO: "Admin Estabelecimento",
   FINANCEIRO: "Usuário Financeiro",
+  GERENTE: "Gerente",
   SUPERVISOR: "Supervisor",
   MANOBRISTA: "Manobrista",
+  ATENDENTE: "Atendente",
 };
 
 // Rota inicial após login, por papel
@@ -20,8 +24,39 @@ export const ROLE_HOME: Record<string, string> = {
   ADMIN_MASTER: "/master",
   ADMIN_ESTABELECIMENTO: "/painel",
   FINANCEIRO: "/financeiro",
+  GERENTE: "/painel",
   SUPERVISOR: "/supervisor",
   MANOBRISTA: "/manobrista",
+  ATENDENTE: "/painel",
+};
+
+export const TRANSFER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  APPROVED: "Aprovado",
+  REJECTED: "Rejeitado",
+  PAID: "Pago",
+};
+
+export const SETTLEMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  PROCESSING: "Processando",
+  PAID: "Pago",
+  FAILED: "Falhou",
+};
+
+export const CAMPAIGN_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Rascunho",
+  SCHEDULED: "Agendada",
+  SENT: "Enviada",
+  CANCELLED: "Cancelada",
+};
+
+export const SMS_TEMPLATE_TYPES: Record<string, string> = {
+  WELCOME: "Boas-vindas (check-in)",
+  ON_WAY: "Veículo a caminho",
+  READY: "Veículo pronto",
+  CANCELLED: "Cancelamento",
+  PROMO: "Promoção",
 };
 
 export const RequestStatus = {

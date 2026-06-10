@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,8 +13,9 @@ import {
   createEstablishment,
   toggleEstablishment,
 } from "@/app/actions/manage";
+import { ImpersonateButton } from "@/components/impersonate-button";
 import { formatBRL } from "@/lib/format";
-import { Building2, Loader2, Plus } from "lucide-react";
+import { Building2, Eye, Loader2, Plus } from "lucide-react";
 
 export type EstablishmentRow = {
   id: string;
@@ -149,18 +151,27 @@ export function EstablishmentManager({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                 <span className="text-sm text-muted-foreground">
                   Valet: {formatBRL(e.basePrice)}
                 </span>
-                <Button
-                  size="sm"
-                  variant={e.active ? "outline" : "default"}
-                  disabled={pending}
-                  onClick={() => onToggle(e.id)}
-                >
-                  {e.active ? "Desativar" : "Ativar"}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/master/${e.id}`}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Eye className="mr-1 h-4 w-4" /> Detalhar
+                  </Link>
+                  <ImpersonateButton establishmentId={e.id} />
+                  <Button
+                    size="sm"
+                    variant={e.active ? "outline" : "default"}
+                    disabled={pending}
+                    onClick={() => onToggle(e.id)}
+                  >
+                    {e.active ? "Desativar" : "Ativar"}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>

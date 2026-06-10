@@ -15,10 +15,15 @@ const NAV_BY_ROLE: Record<string, { href: string; label: string }[]> = {
     { href: "/supervisor", label: "Supervisão" },
   ],
   FINANCEIRO: [{ href: "/financeiro", label: "Financeiro" }],
+  GERENTE: [
+    { href: "/painel", label: "Operação" },
+    { href: "/supervisor", label: "Supervisão" },
+  ],
   SUPERVISOR: [
     { href: "/supervisor", label: "Supervisão" },
     { href: "/manobrista", label: "Operação" },
   ],
+  ATENDENTE: [{ href: "/painel", label: "Operação" }],
 };
 
 export default async function DashboardLayout({
@@ -41,6 +46,7 @@ export default async function DashboardLayout({
         name={session.name}
         establishmentName={establishment?.name}
         nav={NAV_BY_ROLE[session.role] ?? []}
+        impersonating={!!session.impersonatorId}
       />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {children}

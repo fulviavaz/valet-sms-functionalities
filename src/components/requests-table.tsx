@@ -121,6 +121,10 @@ export function toBoardRequest(r: {
   tipAmount: number;
   paymentStatus: string;
   checkedInAt: Date;
+  requestedAt?: Date | null;
+  pinCode?: string | null;
+  assignedToId?: string | null;
+  assignedTo?: { name: string } | null;
   checkedInBy?: { name: string } | null;
   establishment?: { name: string } | null;
 }) {
@@ -138,6 +142,10 @@ export function toBoardRequest(r: {
     tipAmount: r.tipAmount,
     paymentStatus: r.paymentStatus,
     checkedInAt: r.checkedInAt.toISOString(),
+    requestedAt: r.requestedAt ? r.requestedAt.toISOString() : null,
+    pinCode: r.pinCode ?? null,
+    assignedToId: r.assignedToId ?? null,
+    assignedToName: r.assignedTo?.name ?? null,
     valetName: r.checkedInBy?.name ?? null,
     establishmentName: r.establishment?.name ?? null,
   };

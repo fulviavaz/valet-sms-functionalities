@@ -257,52 +257,69 @@ export async function getTeam(scope: Scope) {
     orderBy: { createdAt: "asc" },
   });
 
-  const results = await Promise.all(
-    people.map(async (p) => {
-      const [attendances, tipsAgg, respRows] = await Promise.all([
-        prisma.serviceRequest.count({
-          where: { retrievedById: p.id, status: "DELIVERED" },
-        }),
-        prisma.serviceRequest.aggregate({
-          where: { retrievedById: p.id, paymentStatus: "PAID" },
-          _sum: { tipAmount: true },
-        }),
-        prisma.serviceRequest.findMany({
-          where: {
-            retrievedById: p.id,
-            status: "DELIVERED",
-            requestedAt: { not: null },
-            readyAt: { not: null },
-          },
-          select: { requestedAt: true, readyAt: true },
-          take: 200,
-        }),
-      ]);
-      const times = respRows.map(
-        (r) => (r.readyAt!.getTime() - r.requestedAt!.getTime()) / 60000
-      );
-      const avgTime = times.length
-        ? times.reduce((a, b) => a + b, 0) / times.length
-        : 0;
-      return {
-        id: p.id,
-        name: p.name,
-        email: p.email,
-        phone: p.phone,
-        role: p.role,
-        sector: p.sector,
-        rating: p.rating,
-        status: p.status,
-        lastActivityAt: p.lastActivityAt
-          ? p.lastActivityAt.toISOString()
-          : null,
-        attendances,
-        tips: tipsAgg._sum.tipAmount ?? 0,
-        avgTime,
-      };
-    })
+  const ids = people.map((p) => p.id);
+  if (ids.length === 0) return [];
+
+  const [attendanceGroups, tipsGroups, respRows] = await Promise.all([
+    prisma.serviceRequest.groupBy({
+      by: ["retrievedById"],
+      where: { retrievedById: { in: ids }, status: "DELIVERED" },
+      _count: true,
+    }),
+    prisma.serviceRequest.groupBy({
+      by: ["retrievedById"],
+      where: { retrievedById: { in: ids }, paymentStatus: "PAID" },
+      _sum: { tipAmount: true },
+    }),
+    prisma.serviceRequest.findMany({
+      where: {
+        retrievedById: { in: ids },
+        status: "DELIVERED",
+        requestedAt: { not: null },
+        readyAt: { not: null },
+      },
+      select: { retrievedById: true, requestedAt: true, readyAt: true },
+      orderBy: { deliveredAt: "desc" },
+      take: 2000,
+    }),
+  ]);
+
+  const attendanceMap = new Map(
+    attendanceGroups.map((g) => [g.retrievedById, g._count])
   );
-  return results;
+  const tipsMap = new Map(
+    tipsGroups.map((g) => [g.retrievedById, g._sum.tipAmount ?? 0])
+  );
+  const timesMap = new Map<string, number[]>();
+  for (const r of respRows) {
+    if (!r.retrievedById) continue;
+    const list = timesMap.get(r.retrievedById) ?? [];
+    list.push((r.readyAt!.getTime() - r.requestedAt!.getTime()) / 60000);
+    timesMap.set(r.retrievedById, list);
+  }
+
+  return people.map((p) => {
+    const times = timesMap.get(p.id) ?? [];
+    const avgTime = times.length
+      ? times.reduce((a, b) => a + b, 0) / times.length
+      : 0;
+    return {
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      phone: p.phone,
+      role: p.role,
+      sector: p.sector,
+      rating: p.rating,
+      status: p.status,
+      lastActivityAt: p.lastActivityAt
+        ? p.lastActivityAt.toISOString()
+        : null,
+      attendances: attendanceMap.get(p.id) ?? 0,
+      tips: tipsMap.get(p.id) ?? 0,
+      avgTime,
+    };
+  });
 }
 
 export async function getTeamSummary(team: { status: string; rating: number }[]) {

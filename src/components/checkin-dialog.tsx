@@ -58,6 +58,7 @@ export function CheckinDialog({
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [photos, setPhotos] = useState<string[]>([]);
+  const [noPhone, setNoPhone] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
@@ -84,10 +85,16 @@ export function CheckinDialog({
       const res = await checkInVehicle(formData);
       if (res.ok) {
         toast.success(res.message ?? "Check-in realizado!", {
-          description: res.link ? `Link enviado por SMS: ${res.link}` : undefined,
+          description: res.link
+            ? `Link enviado por SMS: ${res.link}`
+            : res.pin
+              ? `Imprima o ticket com o PIN ${res.pin} e entregue ao cliente.`
+              : undefined,
+          duration: res.pin && !res.link ? 15000 : 5000,
         });
         setOpen(false);
         setPhotos([]);
+        setNoPhone(false);
         router.refresh();
       } else {
         toast.error(res.message ?? "Erro no check-in");
@@ -100,7 +107,10 @@ export function CheckinDialog({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setPhotos([]);
+        if (!o) {
+          setPhotos([]);
+          setNoPhone(false);
+        }
       }}
     >
       <Button
@@ -152,13 +162,26 @@ export function CheckinDialog({
             <Input id="customerName" name="customerName" placeholder="Opcional" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="customerPhone">Celular do cliente *</Label>
+            <Label htmlFor="customerPhone">
+              Celular do cliente {noPhone ? "" : "*"}
+            </Label>
             <Input
               id="customerPhone"
               name="customerPhone"
               placeholder="+55 11 99999-9999"
-              required
+              required={!noPhone}
+              disabled={noPhone}
             />
+            <label className="flex items-center gap-2 pt-1 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                name="noPhone"
+                checked={noPhone}
+                onChange={(e) => setNoPhone(e.target.checked)}
+                className="h-4 w-4"
+              />
+              Cliente sem celular — gerar ticket com PIN para retirada no balcão
+            </label>
           </div>
 
           {/* Fotos do veículo */}
@@ -214,7 +237,9 @@ export function CheckinDialog({
           <DialogFooter>
             <Button type="submit" disabled={pending} className="w-full">
               {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirmar check-in e enviar SMS
+              {noPhone
+                ? "Confirmar check-in e gerar PIN"
+                : "Confirmar check-in e enviar SMS"}
             </Button>
           </DialogFooter>
         </form>

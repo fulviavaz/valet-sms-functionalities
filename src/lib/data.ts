@@ -84,6 +84,7 @@ export async function getActiveRequests(scope: Scope) {
     orderBy: [{ status: "asc" }, { checkedInAt: "desc" }],
     include: {
       checkedInBy: { select: { name: true } },
+      assignedTo: { select: { name: true } },
       establishment: { select: { name: true } },
     },
   });
@@ -193,43 +194,60 @@ export async function getValetPerformance(scope: Scope) {
     select: { id: true, name: true, active: true },
   });
 
+  const ids = valets.map((v) => v.id);
+  if (ids.length === 0) return [];
+
   const today = startOfToday();
-  const results = await Promise.all(
-    valets.map(async (v) => {
-      const [checkedIn, delivered, tipsAgg] = await Promise.all([
-        prisma.serviceRequest.count({
-          where: { checkedInById: v.id, checkedInAt: { gte: today } },
-        }),
-        prisma.serviceRequest.findMany({
-          where: {
-            retrievedById: v.id,
-            status: "DELIVERED",
-            deliveredAt: { gte: today },
-            requestedAt: { not: null },
-            readyAt: { not: null },
-          },
-          select: { requestedAt: true, readyAt: true },
-        }),
-        prisma.serviceRequest.aggregate({
-          where: { retrievedById: v.id, deliveredAt: { gte: today } },
-          _sum: { tipAmount: true },
-        }),
-      ]);
-      const times = delivered.map(
-        (r) => (r.readyAt!.getTime() - r.requestedAt!.getTime()) / 60000
-      );
-      const avg =
-        times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0;
-      return {
-        id: v.id,
-        name: v.name,
-        active: v.active,
-        checkedIn,
-        delivered: delivered.length,
-        avgTime: avg,
-        tips: tipsAgg._sum.tipAmount ?? 0,
-      };
-    })
+  const [checkedInGroups, deliveredRows, tipsGroups] = await Promise.all([
+    prisma.serviceRequest.groupBy({
+      by: ["checkedInById"],
+      where: { checkedInById: { in: ids }, checkedInAt: { gte: today } },
+      _count: true,
+    }),
+    prisma.serviceRequest.findMany({
+      where: {
+        retrievedById: { in: ids },
+        status: "DELIVERED",
+        deliveredAt: { gte: today },
+        requestedAt: { not: null },
+        readyAt: { not: null },
+      },
+      select: { retrievedById: true, requestedAt: true, readyAt: true },
+    }),
+    prisma.serviceRequest.groupBy({
+      by: ["retrievedById"],
+      where: { retrievedById: { in: ids }, deliveredAt: { gte: today } },
+      _sum: { tipAmount: true },
+    }),
+  ]);
+
+  const checkedInMap = new Map(
+    checkedInGroups.map((g) => [g.checkedInById, g._count])
   );
+  const tipsMap = new Map(
+    tipsGroups.map((g) => [g.retrievedById, g._sum.tipAmount ?? 0])
+  );
+  const timesMap = new Map<string, number[]>();
+  for (const r of deliveredRows) {
+    if (!r.retrievedById) continue;
+    const list = timesMap.get(r.retrievedById) ?? [];
+    list.push((r.readyAt!.getTime() - r.requestedAt!.getTime()) / 60000);
+    timesMap.set(r.retrievedById, list);
+  }
+
+  const results = valets.map((v) => {
+    const times = timesMap.get(v.id) ?? [];
+    const avg =
+      times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0;
+    return {
+      id: v.id,
+      name: v.name,
+      active: v.active,
+      checkedIn: checkedInMap.get(v.id) ?? 0,
+      delivered: times.length,
+      avgTime: avg,
+      tips: tipsMap.get(v.id) ?? 0,
+    };
+  });
   return results.sort((a, b) => b.delivered - a.delivered);
 }

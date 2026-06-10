@@ -12,6 +12,9 @@ import {
   getPricing,
 } from "@/lib/dashboard";
 import { getRecentRequests, getRevenueByDay } from "@/lib/data";
+import { getPendingBalance, getTransfers, getMarketing } from "@/lib/finance";
+import { hasPermission, Permission } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendStatCard } from "@/components/trend-stat-card";
@@ -23,6 +26,12 @@ import { PricingConfig } from "@/components/pricing-config";
 import { RequestsTable } from "@/components/requests-table";
 import { CheckinDialog } from "@/components/checkin-dialog";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { TransfersPanel } from "@/components/transfers-panel";
+import { MarketingPanel } from "@/components/marketing-panel";
+import {
+  EstablishmentConfig,
+  type OpeningHours,
+} from "@/components/establishment-config";
 import { Progress } from "@/components/ui/progress";
 import { formatBRL, formatDateTime, maskPhone } from "@/lib/format";
 import {
@@ -39,8 +48,14 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function PainelPage() {
-  const session = await requireRole(["ADMIN_ESTABELECIMENTO", "ADMIN_MASTER"]);
+  const session = await requireRole([
+    "ADMIN_ESTABELECIMENTO",
+    "GERENTE",
+    "ATENDENTE",
+    "ADMIN_MASTER",
+  ]);
   const scope = { establishmentId: session.establishmentId };
+  const can = (p: Permission) => hasPermission(session.role, p);
 
   const [
     stats,
@@ -68,6 +83,29 @@ export default async function PainelPage() {
     getRevenueByDay(scope, 14),
   ]);
   const summary = await getTeamSummary(team);
+
+  // Estabelecimento resolvido (para master sem vínculo, usa o do pricing)
+  const estId = session.establishmentId ?? pricing?.establishment?.id ?? null;
+
+  const [balance, transfers, marketing, configUsers] = await Promise.all([
+    estId && can(Permission.VIEW_TRANSFERS) ? getPendingBalance(estId) : null,
+    estId && can(Permission.VIEW_TRANSFERS) ? getTransfers(estId) : null,
+    estId && can(Permission.MANAGE_ESTABLISHMENT) ? getMarketing(estId) : null,
+    estId && can(Permission.MANAGE_ESTABLISHMENT)
+      ? prisma.user.findMany({
+          where: { establishmentId: estId },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            role: true,
+            active: true,
+          },
+        })
+      : null,
+  ]);
   const topPerformers = [...team]
     .filter((t) => t.attendances > 0)
     .sort((a, b) => b.attendances - a.attendances)
@@ -88,12 +126,33 @@ export default async function PainelPage() {
 
       <Tabs defaultValue="visao" className="space-y-5">
         <TabsList className="flex-wrap">
-          <TabsTrigger value="visao">Visão Geral</TabsTrigger>
-          <TabsTrigger value="solicitacoes">Solicitações</TabsTrigger>
-          <TabsTrigger value="offline">Pagamentos Offline</TabsTrigger>
-          <TabsTrigger value="precos">Preços</TabsTrigger>
-          <TabsTrigger value="equipe">Equipe</TabsTrigger>
-          <TabsTrigger value="relatorios">Relatórios</TabsTrigger>
+          {can(Permission.VIEW_OVERVIEW) && (
+            <TabsTrigger value="visao">Visão Geral</TabsTrigger>
+          )}
+          {can(Permission.VIEW_REQUESTS) && (
+            <TabsTrigger value="solicitacoes">Solicitações</TabsTrigger>
+          )}
+          {can(Permission.VIEW_OFFLINE) && (
+            <TabsTrigger value="offline">Pagamentos Offline</TabsTrigger>
+          )}
+          {can(Permission.VIEW_TRANSFERS) && (
+            <TabsTrigger value="repasses">Repasses</TabsTrigger>
+          )}
+          {can(Permission.VIEW_PRICING) && (
+            <TabsTrigger value="precos">Preços</TabsTrigger>
+          )}
+          {can(Permission.VIEW_TEAM) && (
+            <TabsTrigger value="equipe">Equipe</TabsTrigger>
+          )}
+          {can(Permission.VIEW_REPORTS) && (
+            <TabsTrigger value="relatorios">Relatórios</TabsTrigger>
+          )}
+          {can(Permission.MANAGE_ESTABLISHMENT) && (
+            <TabsTrigger value="marketing">Marketing</TabsTrigger>
+          )}
+          {can(Permission.MANAGE_ESTABLISHMENT) && (
+            <TabsTrigger value="config">Configurações</TabsTrigger>
+          )}
         </TabsList>
 
         {/* VISÃO GERAL */}
@@ -399,6 +458,85 @@ export default async function PainelPage() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* REPASSES */}
+        {balance && transfers && (
+          <TabsContent value="repasses">
+            <TransfersPanel
+              available={balance.available}
+              pendingTotal={transfers.pendingTotal}
+              paidThisMonth={transfers.paidThisMonth}
+              rows={transfers.rows.map((r) => ({
+                id: r.id,
+                beneficiary: r.beneficiary,
+                amount: r.amount,
+                status: r.status,
+                pixKey: r.pixKey,
+                bankName: r.bankName,
+                rejectionReason: r.rejectionReason,
+                createdAt: r.createdAt.toISOString(),
+                processedAt: r.processedAt ? r.processedAt.toISOString() : null,
+                requestedByName: r.requestedBy?.name ?? null,
+              }))}
+            />
+          </TabsContent>
+        )}
+
+        {/* MARKETING */}
+        {marketing && estId && (
+          <TabsContent value="marketing">
+            <MarketingPanel
+              establishmentId={estId}
+              templates={marketing.templates.map((t) => ({
+                id: t.id,
+                type: t.type,
+                name: t.name,
+                message: t.message,
+                active: t.active,
+                isGlobal: !t.establishmentId,
+              }))}
+              campaigns={marketing.campaigns.map((c) => ({
+                id: c.id,
+                name: c.name,
+                type: c.type,
+                audience: c.audience,
+                message: c.message,
+                status: c.status,
+                scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
+                sentAt: c.sentAt ? c.sentAt.toISOString() : null,
+                sentCount: c.sentCount,
+                createdAt: c.createdAt.toISOString(),
+              }))}
+            />
+          </TabsContent>
+        )}
+
+        {/* CONFIGURAÇÕES */}
+        {configUsers && pricing?.establishment && (
+          <TabsContent value="config">
+            <EstablishmentConfig
+              establishment={{
+                id: pricing.establishment.id,
+                name: pricing.establishment.name,
+                cnpj: pricing.establishment.cnpj,
+                address: pricing.establishment.address,
+                phone: pricing.establishment.phone,
+                maxActiveRequests: pricing.establishment.maxActiveRequests,
+                autoAccept: pricing.establishment.autoAccept,
+                openingHours:
+                  (pricing.establishment.openingHours as OpeningHours | null) ??
+                  null,
+                pixKeyType: pricing.establishment.pixKeyType,
+                pixKey: pricing.establishment.pixKey,
+                bankName: pricing.establishment.bankName,
+                bankAgency: pricing.establishment.bankAgency,
+                bankAccount: pricing.establishment.bankAccount,
+                bankAccountType: pricing.establishment.bankAccountType,
+              }}
+              users={configUsers}
+            />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

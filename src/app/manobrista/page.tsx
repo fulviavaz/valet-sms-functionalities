@@ -16,6 +16,7 @@ export default async function ManobristaPage() {
   const sessionRole = await requireRole([
     "MANOBRISTA",
     "SUPERVISOR",
+    "GERENTE",
     "ADMIN_ESTABELECIMENTO",
     "ADMIN_MASTER",
   ]);
@@ -28,6 +29,11 @@ export default async function ManobristaPage() {
   ]);
 
   const me = perf.find((p) => p.id === session?.userId);
+  const userId = session?.userId ?? "";
+
+  // Separação entre carros designados a mim e o pool geral
+  const myCars = active.filter((r) => r.assignedToId === userId);
+  const pool = active.filter((r) => r.assignedToId !== userId);
 
   return (
     <div className="space-y-5">
@@ -69,19 +75,35 @@ export default async function ManobristaPage() {
         </Card>
       </div>
 
-      <Tabs defaultValue="ativas" className="space-y-4">
+      <Tabs defaultValue="meus" className="space-y-4">
         <TabsList className="w-full">
-          <TabsTrigger value="ativas" className="flex-1">
-            Ativas ({active.length})
+          <TabsTrigger value="meus" className="flex-1">
+            Meus carros ({myCars.length})
+          </TabsTrigger>
+          <TabsTrigger value="geral" className="flex-1">
+            Geral ({pool.length})
           </TabsTrigger>
           <TabsTrigger value="info" className="flex-1">
             Meu dia
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="ativas">
+        <TabsContent value="meus">
           <div className="[&_.grid]:grid-cols-1">
-            <OperationBoard requests={active.map(toBoardRequest)} />
+            <OperationBoard
+              requests={myCars.map(toBoardRequest)}
+              currentUserId={userId}
+            />
+          </div>
+        </TabsContent>
+
+        <TabsContent value="geral">
+          <div className="[&_.grid]:grid-cols-1">
+            <OperationBoard
+              requests={pool.map(toBoardRequest)}
+              currentUserId={userId}
+              allowAssign
+            />
           </div>
         </TabsContent>
 
