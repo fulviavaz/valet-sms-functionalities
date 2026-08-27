@@ -1,13 +1,15 @@
 import { requireRole } from "@/lib/session";
-import { getActiveRequests, getValetPerformance } from "@/lib/data";
+import { getActiveRequests, getValetPerformance, getAvgRetrievalMinutes } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { OperationBoard } from "@/components/operation-board";
+import { CallQueueList } from "@/components/call-queue-list";
 import { CheckinDialog } from "@/components/checkin-dialog";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { toBoardRequest } from "@/components/requests-table";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBRL } from "@/lib/format";
+import { buildCallQueue, withQueueMeta } from "@/lib/queue";
 import { Car, CheckCircle2, Clock, HandCoins } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -23,17 +25,20 @@ export default async function ManobristaPage() {
   const session = await getSession();
   const scope = { establishmentId: sessionRole.establishmentId };
 
-  const [active, perf] = await Promise.all([
+  const [active, perf, avgMinutes] = await Promise.all([
     getActiveRequests(scope),
     getValetPerformance(scope),
+    getAvgRetrievalMinutes(scope),
   ]);
 
+  const numbered = withQueueMeta(active, avgMinutes);
+  const callQueue = buildCallQueue(numbered);
   const me = perf.find((p) => p.id === session?.userId);
   const userId = session?.userId ?? "";
 
   // Separação entre carros designados a mim e o pool geral
-  const myCars = active.filter((r) => r.assignedToId === userId);
-  const pool = active.filter((r) => r.assignedToId !== userId);
+  const myCars = numbered.filter((r) => r.assignedToId === userId);
+  const pool = numbered.filter((r) => r.assignedToId !== userId);
 
   return (
     <div className="space-y-5">
@@ -49,6 +54,19 @@ export default async function ManobristaPage() {
       </div>
 
       <CheckinDialog fullWidth triggerClassName="w-full" />
+
+      <CallQueueList
+        items={callQueue.map((r) => ({
+          id: r.id,
+          callNumber: r.callNumber,
+          vehiclePlate: r.vehiclePlate,
+          ticketCode: r.ticketCode,
+          spot: r.spot,
+          requestedAt: r.requestedAt,
+          establishmentName: r.establishment.name,
+          etaMinutes: r.etaMinutes,
+        }))}
+      />
 
       {/* Minha performance */}
       <div className="grid grid-cols-3 gap-2">

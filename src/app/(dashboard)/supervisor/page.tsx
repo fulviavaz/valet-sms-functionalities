@@ -3,6 +3,7 @@ import {
   getOverviewStats,
   getActiveRequests,
   getValetPerformance,
+  getAvgRetrievalMinutes,
 } from "@/lib/data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/stat-card";
@@ -12,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { formatBRL } from "@/lib/format";
+import { withQueueMeta } from "@/lib/queue";
 import { Car, Clock, Gauge, Users } from "lucide-react";
 import { toBoardRequest } from "@/components/requests-table";
 
@@ -25,10 +27,11 @@ export default async function SupervisorPage() {
   ]);
   const scope = { establishmentId: session.establishmentId };
 
-  const [stats, active, valets] = await Promise.all([
+  const [stats, active, valets, avgMinutes] = await Promise.all([
     getOverviewStats(scope),
     getActiveRequests(scope),
     getValetPerformance(scope),
+    getAvgRetrievalMinutes(scope),
   ]);
 
   const maxDelivered = Math.max(1, ...valets.map((v) => v.delivered));
@@ -70,7 +73,7 @@ export default async function SupervisorPage() {
 
         <TabsContent value="operacao">
           <OperationBoard
-            requests={active.map(toBoardRequest)}
+            requests={withQueueMeta(active, avgMinutes).map(toBoardRequest)}
             showEstablishment={!session.establishmentId}
           />
         </TabsContent>

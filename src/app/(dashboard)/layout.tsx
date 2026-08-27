@@ -6,24 +6,31 @@ const NAV_BY_ROLE: Record<string, { href: string; label: string }[]> = {
   ADMIN_MASTER: [
     { href: "/master", label: "Visão Geral" },
     { href: "/painel", label: "Operação" },
+    { href: "/chamadas", label: "Chamadas" },
     { href: "/financeiro", label: "Financeiro" },
     { href: "/supervisor", label: "Supervisão" },
   ],
   ADMIN_ESTABELECIMENTO: [
     { href: "/painel", label: "Operação" },
+    { href: "/chamadas", label: "Chamadas" },
     { href: "/financeiro", label: "Financeiro" },
     { href: "/supervisor", label: "Supervisão" },
   ],
   FINANCEIRO: [{ href: "/financeiro", label: "Financeiro" }],
   GERENTE: [
     { href: "/painel", label: "Operação" },
+    { href: "/chamadas", label: "Chamadas" },
     { href: "/supervisor", label: "Supervisão" },
   ],
   SUPERVISOR: [
     { href: "/supervisor", label: "Supervisão" },
     { href: "/manobrista", label: "Operação" },
+    { href: "/chamadas", label: "Chamadas" },
   ],
-  ATENDENTE: [{ href: "/painel", label: "Operação" }],
+  ATENDENTE: [
+    { href: "/painel", label: "Operação" },
+    { href: "/chamadas", label: "Chamadas" },
+  ],
 };
 
 export default async function DashboardLayout({

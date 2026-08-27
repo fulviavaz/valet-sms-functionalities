@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
+import { CallNumber } from "@/components/call-number";
+import { PickupEta } from "@/components/pickup-eta";
 import {
   advanceStatus,
   assignRequest,
@@ -14,6 +16,7 @@ import {
   resendLink,
 } from "@/app/actions/requests";
 import { STATUS_LABELS } from "@/lib/constants";
+import { isUrgentRequest } from "@/lib/queue";
 import { formatBRL, maskPhone, timeAgo } from "@/lib/format";
 import {
   Car,
@@ -47,14 +50,31 @@ export type BoardRequest = {
   assignedToName?: string | null;
   valetName?: string | null;
   establishmentName?: string | null;
+  callNumber?: number | null;
+  etaMinutes?: number | null;
 };
 
-// Solicitação urgente: cliente pediu o carro há mais de 10 minutos
-const URGENT_AFTER_MS = 10 * 60000;
+const STATUS_RANK: Record<string, number> = {
+  REQUESTED: 0,
+  RETRIEVING: 1,
+  READY: 2,
+  PARKED: 3,
+};
+
+function sortBoardRequests(requests: BoardRequest[]): BoardRequest[] {
+  return [...requests].sort((a, b) => {
+    const ra = STATUS_RANK[a.status] ?? 99;
+    const rb = STATUS_RANK[b.status] ?? 99;
+    if (ra !== rb) return ra - rb;
+    if (a.status === "REQUESTED") {
+      return (a.callNumber ?? 999) - (b.callNumber ?? 999);
+    }
+    return new Date(b.checkedInAt).getTime() - new Date(a.checkedInAt).getTime();
+  });
+}
 
 export function isUrgent(r: BoardRequest): boolean {
-  if (r.status !== "REQUESTED" || !r.requestedAt) return false;
-  return Date.now() - new Date(r.requestedAt).getTime() > URGENT_AFTER_MS;
+  return isUrgentRequest(r);
 }
 
 const NEXT_LABEL: Record<string, string> = {
@@ -107,29 +127,41 @@ export function OperationBoard({
     );
   }
 
+  const ordered = sortBoardRequests(requests);
+
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {requests.map((r) => {
+      {ordered.map((r) => {
         const isBusy = pending && busyId === r.id;
         const urgent = isUrgent(r);
         const mine = !!currentUserId && r.assignedToId === currentUserId;
+        const firstCall = r.status === "REQUESTED" && r.callNumber === 1;
         return (
           <Card
             key={r.id}
             className={
-              urgent ? "overflow-hidden border-red-300" : "overflow-hidden"
+              urgent
+                ? "overflow-hidden border-red-300"
+                : firstCall
+                  ? "overflow-hidden border-primary"
+                  : "overflow-hidden"
             }
           >
             <CardContent className="space-y-3 p-4">
               <div className="flex items-start justify-between">
-                <div>
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {r.ticketCode}
-                    {r.pinCode ? ` · PIN ${r.pinCode}` : ""}
-                  </p>
-                  <p className="text-lg font-bold tracking-tight">
-                    {r.vehiclePlate}
-                  </p>
+                <div className="flex items-start gap-2">
+                  {r.status === "REQUESTED" && r.callNumber != null && (
+                    <CallNumber n={r.callNumber} size="md" />
+                  )}
+                  <div>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {r.ticketCode}
+                      {r.pinCode ? ` · PIN ${r.pinCode}` : ""}
+                    </p>
+                    <p className="text-lg font-bold tracking-tight">
+                      {r.vehiclePlate}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <StatusBadge status={r.status} />
@@ -165,6 +197,12 @@ export function OperationBoard({
                 <p className="flex items-center gap-2 text-muted-foreground">
                   <Clock className="h-3.5 w-3.5" /> Check-in {timeAgo(r.checkedInAt)}
                 </p>
+                {r.etaMinutes != null && (
+                  <p className="flex items-center gap-2 text-muted-foreground">
+                    <PickupEta minutes={r.etaMinutes} />
+                    <span>para pegar</span>
+                  </p>
+                )}
                 {r.assignedToName && (
                   <p className="flex items-center gap-2 text-muted-foreground">
                     <UserCheck className="h-3.5 w-3.5" />

@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_STATUSES } from "@/lib/constants";
+import { withQueueMeta } from "@/lib/queue";
+import { getAvgRetrievalMinutes } from "@/lib/data";
 
 type Scope = { establishmentId?: string | null };
 function where(scope: Scope) {
@@ -336,15 +338,17 @@ export async function getTeamSummary(team: { status: string; rating: number }[])
 // Kanban: solicitações ativas agrupadas por coluna
 export async function getKanban(scope: Scope) {
   const base = where(scope);
-  const rows = await prisma.serviceRequest.findMany({
-    where: { ...base, status: { in: ACTIVE_STATUSES } },
-    orderBy: { checkedInAt: "asc" },
-    include: {
-      checkedInBy: { select: { name: true } },
-      retrievedBy: { select: { name: true } },
-    },
-  });
-  return rows.map((r) => ({
+  const [rows, avgMinutes] = await Promise.all([
+    prisma.serviceRequest.findMany({
+      where: { ...base, status: { in: ACTIVE_STATUSES } },
+      include: {
+        checkedInBy: { select: { name: true } },
+        retrievedBy: { select: { name: true } },
+      },
+    }),
+    getAvgRetrievalMinutes(scope),
+  ]);
+  return withQueueMeta(rows, avgMinutes).map((r) => ({
     id: r.id,
     ticketCode: r.ticketCode,
     status: r.status,
@@ -362,6 +366,8 @@ export async function getKanban(scope: Scope) {
     requestedAt: r.requestedAt ? r.requestedAt.toISOString() : null,
     checkedInAt: r.checkedInAt.toISOString(),
     valetName: r.retrievedBy?.name ?? r.checkedInBy?.name ?? null,
+    callNumber: r.callNumber,
+    etaMinutes: r.etaMinutes,
   }));
 }
 

@@ -1,6 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_STATUSES } from "@/lib/constants";
+import {
+  DEFAULT_AVG_RETRIEVAL_MINUTES,
+  getCallNumber,
+  pickupEtaMinutes,
+  sortOperationalQueue,
+} from "@/lib/queue";
 
 function startOfToday(): Date {
   const d = new Date();
@@ -79,15 +85,75 @@ export async function getOverviewStats(scope: Scope) {
 }
 
 export async function getActiveRequests(scope: Scope) {
-  return prisma.serviceRequest.findMany({
+  const rows = await prisma.serviceRequest.findMany({
     where: { ...where(scope), status: { in: ACTIVE_STATUSES } },
-    orderBy: [{ status: "asc" }, { checkedInAt: "desc" }],
     include: {
       checkedInBy: { select: { name: true } },
       assignedTo: { select: { name: true } },
       establishment: { select: { name: true } },
     },
   });
+  return sortOperationalQueue(rows);
+}
+
+function avgFromRetrievalRows(
+  rows: { requestedAt: Date | null; readyAt: Date | null }[]
+): number | null {
+  const times = rows
+    .filter((r) => r.requestedAt && r.readyAt)
+    .map((r) => (r.readyAt!.getTime() - r.requestedAt!.getTime()) / 60000)
+    .filter((m) => m > 0);
+  if (times.length === 0) return null;
+  return times.reduce((a, b) => a + b, 0) / times.length;
+}
+
+export async function getAvgRetrievalMinutes(scope: Scope): Promise<number> {
+  const base = where(scope);
+  const today = startOfToday();
+  const weekAgo = new Date(today);
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const select = { requestedAt: true, readyAt: true } as const;
+
+  const [todayRows, weekRows] = await Promise.all([
+    prisma.serviceRequest.findMany({
+      where: { ...base, status: "DELIVERED", deliveredAt: { gte: today } },
+      select,
+    }),
+    prisma.serviceRequest.findMany({
+      where: { ...base, status: "DELIVERED", deliveredAt: { gte: weekAgo } },
+      select,
+    }),
+  ]);
+
+  return (
+    avgFromRetrievalRows(todayRows) ??
+    avgFromRetrievalRows(weekRows) ??
+    DEFAULT_AVG_RETRIEVAL_MINUTES
+  );
+}
+
+export async function getClientQueuePosition(
+  establishmentId: string,
+  requestId: string,
+  status: string
+): Promise<{ position: number | null; etaMinutes: number | null }> {
+  const [peers, avgMinutes] = await Promise.all([
+    prisma.serviceRequest.findMany({
+      where: {
+        establishmentId,
+        status: "REQUESTED",
+        requestedAt: { not: null },
+      },
+      select: { id: true, status: true, requestedAt: true },
+    }),
+    getAvgRetrievalMinutes({ establishmentId }),
+  ]);
+  const position =
+    status === "REQUESTED" ? getCallNumber(peers, requestId) : null;
+  return {
+    position,
+    etaMinutes: pickupEtaMinutes(status, position, avgMinutes),
+  };
 }
 
 export async function getRecentRequests(scope: Scope, take = 50) {

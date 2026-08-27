@@ -127,6 +127,8 @@ export function toBoardRequest(r: {
   assignedTo?: { name: string } | null;
   checkedInBy?: { name: string } | null;
   establishment?: { name: string } | null;
+  callNumber?: number | null;
+  etaMinutes?: number | null;
 }) {
   return {
     id: r.id,
@@ -148,5 +150,7 @@ export function toBoardRequest(r: {
     assignedToName: r.assignedTo?.name ?? null,
     valetName: r.checkedInBy?.name ?? null,
     establishmentName: r.establishment?.name ?? null,
+    callNumber: r.callNumber ?? null,
+    etaMinutes: r.etaMinutes ?? null,
   };
 }

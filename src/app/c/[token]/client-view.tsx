@@ -9,6 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { requestCar, payAndTip } from "./actions";
 import { formatBRL, maskPhone } from "@/lib/format";
 import { STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/constants";
+import { CallNumber } from "@/components/call-number";
+import { PickupEta } from "@/components/pickup-eta";
 import {
   Car,
   Check,
@@ -36,6 +38,8 @@ type ClientRequest = {
   paymentStatus: string;
   paymentMethod: string | null;
   photos: string[];
+  queuePosition: number | null;
+  etaMinutes: number | null;
 };
 
 const STEPS = ["PARKED", "REQUESTED", "RETRIEVING", "READY", "DELIVERED"];
@@ -181,7 +185,62 @@ export function ClientView({ req }: { req: ClientRequest }) {
         </Button>
       )}
 
-      {["REQUESTED", "RETRIEVING"].includes(req.status) && (
+      {req.status === "REQUESTED" && (
+        <Card
+          className={
+            req.queuePosition === 1
+              ? "border-primary bg-primary/5"
+              : "border-amber-200 bg-amber-50"
+          }
+        >
+          <CardContent className="flex items-center gap-3 py-4">
+            {req.queuePosition != null ? (
+              <CallNumber n={req.queuePosition} size="md" />
+            ) : (
+              <Loader2 className="h-5 w-5 animate-spin text-amber-700" />
+            )}
+            <div
+              className={
+                req.queuePosition === 1 ? "text-foreground" : "text-amber-900"
+              }
+            >
+              {req.queuePosition === 1 ? (
+                <>
+                  <p className="font-medium">Você é o próximo</p>
+                  <p className="text-sm text-muted-foreground">
+                    Seu veículo é o próximo da fila de chamadas.
+                  </p>
+                </>
+              ) : req.queuePosition != null ? (
+                <>
+                  <p className="font-medium">
+                    Você é o {req.queuePosition}º da fila
+                  </p>
+                  <p className="text-sm opacity-80">
+                    {req.queuePosition - 1 === 1
+                      ? "1 veículo à sua frente."
+                      : `${req.queuePosition - 1} veículos à sua frente.`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium">Solicitação recebida</p>
+                  <p className="text-sm opacity-80">
+                    Seu veículo entrou na fila de chamadas.
+                  </p>
+                </>
+              )}
+              {req.etaMinutes != null && (
+                <p className="mt-1 text-sm">
+                  Previsão: <PickupEta minutes={req.etaMinutes} />
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {req.status === "RETRIEVING" && (
         <Card className="border-blue-200 bg-blue-50">
           <CardContent className="flex items-center gap-3 py-4 text-blue-800">
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -190,6 +249,11 @@ export function ClientView({ req }: { req: ClientRequest }) {
               <p className="text-sm opacity-80">
                 O manobrista está buscando seu carro.
               </p>
+              {req.etaMinutes != null && (
+                <p className="mt-1 text-sm">
+                  Previsão: <PickupEta minutes={req.etaMinutes} />
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { ClientView } from "./client-view";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Logo } from "@/components/logo";
+import { getClientQueuePosition } from "@/lib/data";
 import { Car } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,11 @@ export default async function ClientPage({
     );
   }
 
+  const queue =
+    req.status === "REQUESTED" || req.status === "RETRIEVING"
+      ? await getClientQueuePosition(req.establishmentId, req.id, req.status)
+      : { position: null as number | null, etaMinutes: null as number | null };
+
   return (
     <>
       <AutoRefresh seconds={6} />
@@ -55,6 +61,8 @@ export default async function ClientPage({
           paymentStatus: req.paymentStatus,
           paymentMethod: req.paymentMethod,
           photos: req.photos.map((p) => p.data),
+          queuePosition: queue.position,
+          etaMinutes: queue.etaMinutes,
         }}
       />
     </>

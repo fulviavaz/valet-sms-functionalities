@@ -21,6 +21,9 @@ import {
 import { PAYMENT_METHOD_LABELS, PaymentMethod } from "@/lib/constants";
 import { formatBRL, formatTime, maskPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CallNumber } from "@/components/call-number";
+import { PickupEta } from "@/components/pickup-eta";
+import { isUrgentRequest } from "@/lib/queue";
 import {
   Heart,
   Link2,
@@ -48,6 +51,8 @@ export type KanbanRequest = {
   requestedAt: string | null;
   checkedInAt: string;
   valetName: string | null;
+  callNumber: number | null;
+  etaMinutes: number | null;
 };
 
 const COLUMNS = [
@@ -89,7 +94,12 @@ export function KanbanBoard({ requests }: { requests: KanbanRequest[] }) {
     <div className="space-y-4">
       <div className="grid gap-3 md:grid-cols-3">
         {COLUMNS.map((col) => {
-          const items = requests.filter((r) => r.status === col.key);
+          const items = requests
+            .filter((r) => r.status === col.key)
+            .sort((a, b) => {
+              if (col.key !== "REQUESTED") return 0;
+              return (a.callNumber ?? 999) - (b.callNumber ?? 999);
+            });
           return (
             <div
               key={col.key}
@@ -110,13 +120,23 @@ export function KanbanBoard({ requests }: { requests: KanbanRequest[] }) {
                 {items.map((r) => {
                   const isBusy = pending && busyId === r.id;
                   const time = r.requestedAt ?? r.checkedInAt;
+                  const firstCall =
+                    r.status === "REQUESTED" && r.callNumber === 1;
+                  const urgent = isUrgentRequest(r);
                   return (
                     <div
                       key={r.id}
-                      className="rounded-lg border bg-background p-3 shadow-sm"
+                      className={cn(
+                        "rounded-lg border bg-background p-3 shadow-sm",
+                        urgent && "border-red-300",
+                        firstCall && !urgent && "border-primary"
+                      )}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
+                          {r.status === "REQUESTED" && r.callNumber != null && (
+                            <CallNumber n={r.callNumber} size="sm" />
+                          )}
                           <span className="font-mono text-xs text-muted-foreground">
                             {r.ticketCode}
                           </span>
@@ -136,6 +156,11 @@ export function KanbanBoard({ requests }: { requests: KanbanRequest[] }) {
                           {formatTime(time)}
                         </span>
                       </div>
+                      {urgent && (
+                        <Badge className="mt-1 bg-red-600 text-white hover:bg-red-600">
+                          URGENTE
+                        </Badge>
+                      )}
 
                       <p className="mt-1 font-bold tracking-tight">
                         {r.vehiclePlate}
@@ -170,8 +195,9 @@ export function KanbanBoard({ requests }: { requests: KanbanRequest[] }) {
                         </div>
                       </div>
 
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        Tempo decorrido: {timeAgo(time).replace("há ", "")}
+                      <p className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>Tempo decorrido: {timeAgo(time).replace("há ", "")}</span>
+                        <PickupEta minutes={r.etaMinutes} />
                       </p>
 
                       <div className="mt-2 flex items-center gap-1.5">
