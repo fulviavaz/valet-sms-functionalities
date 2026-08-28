@@ -74,7 +74,10 @@ function sortBoardRequests(requests: BoardRequest[]): BoardRequest[] {
 }
 
 export function isUrgent(r: BoardRequest): boolean {
-  return isUrgentRequest(r);
+  return isUrgentRequest({
+    status: r.status,
+    requestedAt: r.requestedAt,
+  });
 }
 
 const NEXT_LABEL: Record<string, string> = {

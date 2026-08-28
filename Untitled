@@ -1,1 +1,1 @@
-npx prisma generate
+legacy-peer-deps=true
