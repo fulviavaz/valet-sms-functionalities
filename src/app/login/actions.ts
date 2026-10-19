@@ -20,24 +20,40 @@ export async function loginAction(
     return { error: "Informe e-mail e senha." };
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user || !user.active) {
-    return { error: "Usuário não encontrado ou inativo." };
+  try {
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user || !user.active) {
+      return { error: "Usuário não encontrado ou inativo." };
+    }
+
+    const ok = await verifyPassword(password, user.passwordHash);
+    if (!ok) {
+      return { error: "Senha incorreta." };
+    }
+
+    await createSession({
+      userId: user.id,
+      role: user.role,
+      name: user.name,
+      establishmentId: user.establishmentId,
+    });
+
+    redirect(ROLE_HOME[user.role] ?? "/");
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error &&
+      "digest" in error &&
+      String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT")
+    ) {
+      throw error;
+    }
+    console.error("loginAction failed", error);
+    return {
+      error:
+        "Não foi possível entrar. Verifique a conexão com o banco e tente novamente.",
+    };
   }
-
-  const ok = await verifyPassword(password, user.passwordHash);
-  if (!ok) {
-    return { error: "Senha incorreta." };
-  }
-
-  await createSession({
-    userId: user.id,
-    role: user.role,
-    name: user.name,
-    establishmentId: user.establishmentId,
-  });
-
-  redirect(ROLE_HOME[user.role] ?? "/");
 }
 
 export async function logoutAction() {

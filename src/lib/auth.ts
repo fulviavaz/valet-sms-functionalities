@@ -1,23 +1,16 @@
 import "server-only";
 import bcrypt from "bcryptjs";
-import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import {
+  SESSION_COOKIE,
+  SESSION_MAX_AGE,
+  signSessionToken,
+  verifySessionToken,
+  type SessionPayload,
+} from "@/lib/session-token";
 
-const SECRET = new TextEncoder().encode(
-  process.env.AUTH_SECRET ?? "dev-secret-change-me"
-);
-export const SESSION_COOKIE = "valet_session";
-const MAX_AGE = 60 * 60 * 8; // 8 horas
-
-export type SessionPayload = {
-  userId: string;
-  role: string;
-  name: string;
-  establishmentId: string | null;
-  // Quando o Admin Master "entra como" um estabelecimento, guarda o id
-  // do usuário master original para permitir voltar.
-  impersonatorId?: string | null;
-};
+export { SESSION_COOKIE, verifySessionToken };
+export type { SessionPayload };
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
@@ -31,18 +24,13 @@ export async function verifyPassword(
 }
 
 export async function createSession(payload: SessionPayload): Promise<void> {
-  const token = await new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${MAX_AGE}s`)
-    .sign(SECRET);
-
+  const token = await signSessionToken(payload);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: MAX_AGE,
+    maxAge: SESSION_MAX_AGE,
     path: "/",
   });
 }
@@ -56,22 +44,5 @@ export async function getSession(): Promise<SessionPayload | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  try {
-    const { payload } = await jwtVerify(token, SECRET);
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
-}
-
-// Verificação de token usada no middleware (edge runtime).
-export async function verifySessionToken(
-  token: string
-): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, SECRET);
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
+  return verifySessionToken(token);
 }

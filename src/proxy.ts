@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { verifySessionToken, SESSION_COOKIE } from "@/lib/auth";
+import { verifySessionToken, SESSION_COOKIE } from "@/lib/session-token";
 
 const ROLE_HOME: Record<string, string> = {
   ADMIN_MASTER: "/master",
@@ -11,7 +11,6 @@ const ROLE_HOME: Record<string, string> = {
   ATENDENTE: "/painel",
 };
 
-// Prefixos de rota e quais papéis podem acessá-los
 const ROUTE_ROLES: { prefix: string; roles: string[] }[] = [
   { prefix: "/master", roles: ["ADMIN_MASTER"] },
   {
@@ -43,7 +42,6 @@ export async function proxy(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  // Página de login: se já logado, manda para a home do papel
   if (pathname === "/login") {
     if (session) {
       return NextResponse.redirect(
